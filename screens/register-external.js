@@ -328,22 +328,16 @@ export default function RegisterOutsider({ navigation }) {
             isRequired
             secureTextEntry
             value={password}
-            onChangeText={(val) => {
-              setPassword(val);
-              if (!val) setConfirmPassword('');
-            }}
+            onChangeText={setPassword}
           />
-
-          {password.trim().length > 0 && (
-            <InputField
-              label="ยืนยันรหัสผ่าน"
-              placeholder="กรอกรหัสผ่านอีกครั้ง"
-              isRequired
-              secureTextEntry
-              value={confirmPassword}
-              onChangeText={setConfirmPassword}
-            />
-          )}
+          <InputField
+            label="ยืนยันรหัสผ่าน"
+            placeholder="กรอกรหัสผ่านอีกครั้ง"
+            isRequired
+            secureTextEntry
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+          />
 
           <TouchableOpacity style={styles.registerButton} onPress={handleRegister} disabled={isLoading}>
             {isLoading ? <ActivityIndicator color="#FFF" /> : <Text style={styles.registerButtonText}>สมัครสมาชิก</Text>}
