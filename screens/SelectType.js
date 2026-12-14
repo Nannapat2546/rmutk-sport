@@ -36,9 +36,9 @@ export default function SelectType({ navigation }) {
           <View style={styles.iconContainerStudent}>
             <Ionicons name="id-card-outline" size={24} color="#FFFFFF" />
           </View>
-          <Text style={styles.cardTitle}>นักศึกษา</Text>
+          <Text style={styles.cardTitle}>นักศึกษา/อาจารย์</Text>
           <Text style={styles.cardDesc}>
-            สำหรับนักศึกษาที่มีรหัสนักศึกษาและ Email มหาวิทยาลัย
+            สำหรับนักศึกษาและอาจารย์ที่มีรหัสประจำตัวมหาวิทยาลัย
           </Text>
         </TouchableOpacity>
 
@@ -52,9 +52,9 @@ export default function SelectType({ navigation }) {
           <View style={styles.iconContainerOutsider}>
             <Ionicons name="person-outline" size={24} color="#FFFFFF" />
           </View>
-          <Text style={styles.cardTitle}>บุคคลภายนอก</Text>
+          <Text style={styles.cardTitle}>บุคคลทั่วไป</Text>
           <Text style={styles.cardDesc}>
-            สำหรับบุคลากร อาจารย์ หรือบุคคลทั่วไปที่ไม่ใช่นักศึกษา
+            สำหรับบุคคลทั่วไปที่ไม่ใช่นักศึกษา
           </Text>
         </TouchableOpacity>
 
