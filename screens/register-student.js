@@ -345,12 +345,17 @@ export default function RegisterStudent({ navigation }) {
   };
 
   const handleRegister = async () => {
-    if (!memberType || !prefix || !studentId || !name || !selectedFaculty || !selectedMajor || !phone || !password) {
-      showPopup('error', 'กรุณากรอกข้อมูลและตั้งรหัสผ่านให้ครบถ้วน');
+    if (!memberType || !prefix || !studentId || !name || !selectedFaculty || !selectedMajor || !phone || !password || !confirmPassword) {
+      showPopup('error', 'กรุณากรอกข้อมูลและยืนยันรหัสผ่านให้ครบถ้วน');
       return;
     }
 
-    if (memberType === 'lecturer' && password !== confirmPassword) {
+    if (password.length < 6) {
+      showPopup('error', 'กรุณาตั้งรหัสผ่านอย่างน้อย 6 ตัวอักษร');
+      return;
+    }
+
+    if (password !== confirmPassword) {
       showPopup('error', 'รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน');
       return;
     }
@@ -617,16 +622,32 @@ export default function RegisterStudent({ navigation }) {
             </View>
           )}
 
-          {/* ฝั่งนักศึกษา: ตั้งรหัสผ่านหลังยืนยัน OTP แล้ว */}
+          {/* 🌟 ฝั่งนักศึกษา: ตั้งรหัสผ่านหลังยืนยัน OTP แล้ว -> เมื่อใส่รหัสผ่านแล้วจึงขึ้น "ยืนยันรหัสผ่าน" */}
           {!isLecturer && verificationStep === 2 && (
-            <InputField
-              label="ตั้งรหัสผ่านสำหรับเข้าสู่ระบบ"
-              placeholder="อย่างน้อย 6 ตัวอักษร"
-              isRequired
-              secureTextEntry
-              value={password}
-              onChangeText={setPassword}
-            />
+            <>
+              <InputField
+                label="ตั้งรหัสผ่านสำหรับเข้าสู่ระบบ"
+                placeholder="อย่างน้อย 6 ตัวอักษร"
+                isRequired
+                secureTextEntry
+                value={password}
+                onChangeText={(val) => {
+                  setPassword(val);
+                  if (!val) setConfirmPassword('');
+                }}
+              />
+
+              {password.trim().length > 0 && (
+                <InputField
+                  label="ยืนยันรหัสผ่าน"
+                  placeholder="ยืนยันรหัสผ่าน"
+                  isRequired
+                  secureTextEntry
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                />
+              )}
+            </>
           )}
 
           {/* ปุ่มสมัครสมาชิกหลังยืนยัน OTP สำเร็จทั้ง 2 ประเภท */}
