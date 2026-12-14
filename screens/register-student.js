@@ -27,7 +27,9 @@ const PREFIX_OPTIONS = {
     { label: 'นาง', value: 'mrs' },
   ],
   lecturer: [
-    { label: 'อาจารย์', value: 'aj' },
+    { label: 'นาย', value: 'mr' },
+    { label: 'นางสาว', value: 'ms' },
+    { label: 'นาง', value: 'mrs' },
     { label: 'ผศ.', value: 'asst_prof' },
     { label: 'รศ.', value: 'assoc_prof' },
     { label: 'ศ.', value: 'prof' },
@@ -35,9 +37,6 @@ const PREFIX_OPTIONS = {
     { label: 'ผศ. ดร.', value: 'asst_prof_dr' },
     { label: 'รศ. ดร.', value: 'assoc_prof_dr' },
     { label: 'ศ. ดร.', value: 'prof_dr' },
-    { label: 'นาย', value: 'mr' },
-    { label: 'นางสาว', value: 'ms' },
-    { label: 'นาง', value: 'mrs' },
   ],
 };
 
