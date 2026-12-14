@@ -177,9 +177,9 @@ export default function RegisterStudent({ navigation }) {
   const [otpCode, setOtpCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [registeredUserData, setRegisteredUserData] = useState(null);
 
   // สำหรับนักศึกษา: 0 = ขอ OTP, 1 = ยืนยัน OTP, 2 = ตั้งรหัสผ่าน & สมัคร
-  // สำหรับอาจารย์: 0 = กรอกรหัสผ่านก่อนขอ OTP, 1 = กรอกรหัสยืนยัน OTP, 2 = ยืนยัน OTP แล้วพร้อมสมัคร
   const [verificationStep, setVerificationStep] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -188,6 +188,7 @@ export default function RegisterStudent({ navigation }) {
   const [popupMessage, setPopupMessage] = useState('');
 
   const API_URL = 'https://rmutk-sport.onrender.com';
+  const isLecturer = memberType === 'lecturer';
 
   const handleMemberTypeChange = (val) => {
     setMemberType(val);
@@ -196,6 +197,7 @@ export default function RegisterStudent({ navigation }) {
     setOtpCode('');
     setPassword('');
     setConfirmPassword('');
+    setRegisteredUserData(null);
     if (val === 'lecturer') {
       setStudentId('');
       setEmail('');
@@ -233,7 +235,22 @@ export default function RegisterStudent({ navigation }) {
   const closePopup = () => {
     setPopupVisible(false);
     if (popupType === 'success' && popupMessage.includes('ระบบได้บันทึกข้อมูล')) {
-      navigation.goBack();
+      if (isLecturer) {
+        navigation.replace('Dashboard', {
+          userData: registeredUserData || {
+            full_name: name,
+            email: email.trim(),
+            teacher_id: studentId,
+            faculty: selectedFaculty,
+            major: selectedMajor,
+            phone: phone,
+            profile_image: profileImage,
+          },
+          role: 'teacher',
+        });
+      } else {
+        navigation.goBack();
+      }
     }
   };
 
@@ -245,36 +262,14 @@ export default function RegisterStudent({ navigation }) {
     }
 
     if (!studentId) {
-      showPopup(
-        'error',
-        memberType === 'student'
-          ? 'กรุณากรอกรหัสนักศึกษาก่อนขอรหัส OTP'
-          : 'กรุณากรอกรหัสประจำตัวอาจารย์ / บุคลากรก่อนขอรหัส OTP'
-      );
+      showPopup('error', 'กรุณากรอกรหัสนักศึกษาก่อนขอรหัส OTP');
       return;
     }
 
-    if (memberType === 'student') {
-      const emailPrefix = cleanEmail.split('@')[0];
-      if (emailPrefix !== studentId) {
-        showPopup('error', 'อีเมลต้องตรงกับรหัสนักศึกษาของคุณ');
-        return;
-      }
-    }
-
-    if (memberType === 'lecturer') {
-      if (!prefix || !name || !selectedFaculty || !selectedMajor || !phone) {
-        showPopup('error', 'กรุณากรอกข้อมูลส่วนตัวให้ครบถ้วนก่อนตั้งรหัสผ่านและขอรหัสยืนยัน');
-        return;
-      }
-      if (!password || password.length < 6) {
-        showPopup('error', 'กรุณาตั้งรหัสผ่านอย่างน้อย 6 ตัวอักษร');
-        return;
-      }
-      if (password !== confirmPassword) {
-        showPopup('error', 'รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน');
-        return;
-      }
+    const emailPrefix = cleanEmail.split('@')[0];
+    if (emailPrefix !== studentId) {
+      showPopup('error', 'อีเมลต้องตรงกับรหัสนักศึกษาของคุณ');
+      return;
     }
 
     setIsLoading(true);
@@ -283,15 +278,10 @@ export default function RegisterStudent({ navigation }) {
     const timeoutId = setTimeout(() => controller.abort(), 15000);
 
     try {
-      const payload =
-        memberType === 'student'
-          ? { email: cleanEmail, type: 'student', studentId: studentId }
-          : { email: cleanEmail, type: 'lecturer', lecturerId: studentId };
-
       const response = await fetch(`${API_URL}/api/request-otp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ email: cleanEmail, type: 'student', studentId: studentId }),
         signal: controller.signal
       });
 
@@ -344,52 +334,62 @@ export default function RegisterStudent({ navigation }) {
   };
 
   const handleRegister = async () => {
-    if (!memberType || !prefix || !studentId || !name || !selectedFaculty || !selectedMajor || !phone || !password || !confirmPassword) {
-      showPopup('error', 'กรุณากรอกข้อมูลและยืนยันรหัสผ่านให้ครบถ้วน');
-      return;
-    }
+    const cleanEmail = email.trim();
 
-    if (password.length < 6) {
-      showPopup('error', 'กรุณาตั้งรหัสผ่านอย่างน้อย 6 ตัวอักษร');
-      return;
-    }
+    if (isLecturer) {
+      if (!memberType || !prefix || !studentId || !name || !selectedFaculty || !selectedMajor || !phone || !cleanEmail) {
+        showPopup('error', 'กรุณากรอกข้อมูลให้ครบถ้วน');
+        return;
+      }
+    } else {
+      if (!memberType || !prefix || !studentId || !name || !selectedFaculty || !selectedMajor || !phone || !password || !confirmPassword) {
+        showPopup('error', 'กรุณากรอกข้อมูลและยืนยันรหัสผ่านให้ครบถ้วน');
+        return;
+      }
 
-    if (password !== confirmPassword) {
-      showPopup('error', 'รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน');
-      return;
+      if (password.length < 6) {
+        showPopup('error', 'กรุณาตั้งรหัสผ่านอย่างน้อย 6 ตัวอักษร');
+        return;
+      }
+
+      if (password !== confirmPassword) {
+        showPopup('error', 'รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน');
+        return;
+      }
     }
 
     setIsLoading(true);
-    const registerData =
-      memberType === 'student'
-        ? {
-            profileImage: profileImage,
-            memberType: memberType,
-            prefix: prefix,
-            studentId: studentId,
-            name: name,
-            faculty: selectedFaculty,
-            major: selectedMajor,
-            phone: phone,
-            email: email.trim(),
-            password: password,
-            otp: otpCode
-          }
-        : {
-            profileImage: profileImage,
-            memberType: memberType,
-            prefix: prefix,
-            lecturerId: studentId,
-            name: name,
-            faculty: selectedFaculty,
-            major: selectedMajor,
-            phone: phone,
-            email: email.trim(),
-            password: password,
-            otp: otpCode
-          };
+    const registerData = isLecturer
+      ? {
+          profileImage: profileImage,
+          memberType: memberType,
+          account_type: 'teacher',
+          prefix: prefix,
+          lecturerId: studentId,
+          teacher_id: studentId,
+          name: name,
+          full_name: name,
+          faculty: selectedFaculty,
+          major: selectedMajor,
+          department: selectedMajor,
+          phone: phone,
+          email: cleanEmail,
+        }
+      : {
+          profileImage: profileImage,
+          memberType: memberType,
+          prefix: prefix,
+          studentId: studentId,
+          name: name,
+          faculty: selectedFaculty,
+          major: selectedMajor,
+          phone: phone,
+          email: cleanEmail,
+          password: password,
+          otp: otpCode
+        };
 
-    const endpoint = memberType === 'student' ? '/api/register/student' : '/api/register/lecturer';
+    const endpoint = isLecturer ? '/api/register/lecturer' : '/api/register/student';
 
     try {
       const response = await fetch(`${API_URL}${endpoint}`, {
@@ -401,6 +401,9 @@ export default function RegisterStudent({ navigation }) {
       const result = await response.json();
 
       if (response.ok) {
+        if (isLecturer) {
+          setRegisteredUserData(result.userData || result.user || result.data || registerData);
+        }
         showPopup('success', 'ระบบได้บันทึกข้อมูลของคุณเรียบร้อยแล้ว คุณสามารถเข้าสู่ระบบได้ทันที');
       } else {
         showPopup('error', result.message || 'มีข้อผิดพลาดบางอย่างเกิดขึ้น กรุณาลองใหม่');
@@ -412,9 +415,7 @@ export default function RegisterStudent({ navigation }) {
     }
   };
 
-  const isLecturer = memberType === 'lecturer';
-  const lockPersonalFields = isLecturer && verificationStep > 0;
-  const lockEmailField = isLecturer ? verificationStep > 0 : verificationStep > 0;
+  const lockEmailField = !isLecturer && verificationStep > 0;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -466,7 +467,6 @@ export default function RegisterStudent({ navigation }) {
             keyboardType="numeric"
             value={studentId}
             onChangeText={setStudentId}
-            editable={!lockPersonalFields}
           />
 
           <View style={[styles.inputContainer, { zIndex: 250 }]}>
@@ -479,7 +479,6 @@ export default function RegisterStudent({ navigation }) {
               selectedValue={prefix}
               onSelect={setPrefix}
               placeholder="เลือกคำนำหน้า"
-              disabled={lockPersonalFields}
             />
           </View>
 
@@ -489,7 +488,6 @@ export default function RegisterStudent({ navigation }) {
             isRequired
             value={name}
             onChangeText={setName}
-            editable={!lockPersonalFields}
           />
 
           <View style={[styles.groupedDropdownContainer, { zIndex: 100 }]}>
@@ -504,7 +502,6 @@ export default function RegisterStudent({ navigation }) {
                   selectedValue={selectedFaculty}
                   onSelect={handleFacultyChange}
                   placeholder="เลือกคณะ"
-                  disabled={lockPersonalFields}
                 />
               </View>
               <View style={[styles.dropdownColumn, { zIndex: 100 }]}>
@@ -513,7 +510,7 @@ export default function RegisterStudent({ navigation }) {
                   selectedValue={selectedMajor}
                   onSelect={setSelectedMajor}
                   placeholder="เลือกสาขา"
-                  disabled={!selectedFaculty || lockPersonalFields}
+                  disabled={!selectedFaculty}
                 />
               </View>
             </View>
@@ -526,7 +523,6 @@ export default function RegisterStudent({ navigation }) {
             keyboardType="phone-pad"
             value={phone}
             onChangeText={setPhone}
-            editable={!lockPersonalFields}
           />
 
           <View style={styles.inputContainer}>
@@ -549,7 +545,7 @@ export default function RegisterStudent({ navigation }) {
                   {isLoading ? <ActivityIndicator color="#FFF" size="small" /> : <Text style={styles.inlineButtonText}>ขอรหัส OTP</Text>}
                 </TouchableOpacity>
               )}
-              {verificationStep === 2 && (
+              {!isLecturer && verificationStep === 2 && (
                 <View style={styles.verifiedBadge}>
                   <Ionicons name="checkmark-circle" size={24} color="#00A87E" />
                   <Text style={{ color: '#00A87E', fontWeight: 'bold', marginLeft: 4 }}>ยืนยันแล้ว</Text>
@@ -558,44 +554,15 @@ export default function RegisterStudent({ navigation }) {
             </View>
           </View>
 
-          {/* 🌟 ฝั่งอาจารย์: ใส่รหัสผ่านก่อน -> เมื่อใส่รหัสผ่านแล้วจึงขึ้น "ยืนยันรหัสผ่าน" */}
-          {isLecturer && verificationStep === 0 && (
-            <>
-              <InputField
-                label="รหัสผ่าน"
-                placeholder="รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)"
-                isRequired
-                secureTextEntry
-                value={password}
-                onChangeText={(val) => {
-                  setPassword(val);
-                  if (!val) setConfirmPassword('');
-                }}
-              />
-
-              {password.trim().length > 0 && (
-                <InputField
-                  label="ยืนยันรหัสผ่าน"
-                  placeholder="ยืนยันรหัสผ่าน"
-                  isRequired
-                  secureTextEntry
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                />
-              )}
-
-              <TouchableOpacity style={styles.registerButton} onPress={requestOtp} disabled={isLoading}>
-                {isLoading ? (
-                  <ActivityIndicator color="#FFF" />
-                ) : (
-                  <Text style={styles.registerButtonText}>ขอรหัสยืนยัน</Text>
-                )}
-              </TouchableOpacity>
-            </>
+          {/* ฝั่งอาจารย์: กดสมัครสมาชิกได้เลยโดยไม่ต้องใส่รหัสผ่านหรือ OTP */}
+          {isLecturer && (
+            <TouchableOpacity style={styles.registerButton} onPress={handleRegister} disabled={isLoading}>
+              {isLoading ? <ActivityIndicator color="#FFF" /> : <Text style={styles.registerButtonText}>สมัครสมาชิก</Text>}
+            </TouchableOpacity>
           )}
 
-          {/* ช่องกรอกรหัสยืนยัน (OTP 6 หลัก) */}
-          {verificationStep === 1 && (
+          {/* ฝั่งนักศึกษา: ช่องกรอกรหัสยืนยัน (OTP 6 หลัก) */}
+          {!isLecturer && verificationStep === 1 && (
             <View style={styles.inputContainer}>
               <View style={styles.labelContainer}>
                 <Text style={styles.labelText}>รหัสยืนยัน (OTP 6 หลัก)</Text><Text style={styles.requiredAsterisk}> *</Text>
@@ -615,13 +582,13 @@ export default function RegisterStudent({ navigation }) {
               </View>
               <TouchableOpacity onPress={() => setVerificationStep(0)} style={{ marginTop: 8 }}>
                 <Text style={{ color: '#00A87E', fontSize: 12, textDecorationLine: 'underline' }}>
-                  {isLecturer ? 'แก้ไขข้อมูล / รหัสผ่าน หรือ ขอรหัสยืนยันใหม่' : 'เปลี่ยนอีเมล หรือ ขอรหัส OTP ใหม่'}
+                  เปลี่ยนอีเมล หรือ ขอรหัส OTP ใหม่
                 </Text>
               </TouchableOpacity>
             </View>
           )}
 
-          {/* 🌟 ฝั่งนักศึกษา: ตั้งรหัสผ่านหลังยืนยัน OTP แล้ว -> เมื่อใส่รหัสผ่านแล้วจึงขึ้น "ยืนยันรหัสผ่าน" */}
+          {/* ฝั่งนักศึกษา: ตั้งรหัสผ่านและยืนยันรหัสผ่านหลังยืนยัน OTP แล้ว */}
           {!isLecturer && verificationStep === 2 && (
             <>
               <InputField
@@ -646,14 +613,11 @@ export default function RegisterStudent({ navigation }) {
                   onChangeText={setConfirmPassword}
                 />
               )}
-            </>
-          )}
 
-          {/* ปุ่มสมัครสมาชิกหลังยืนยัน OTP สำเร็จทั้ง 2 ประเภท */}
-          {verificationStep === 2 && (
-            <TouchableOpacity style={styles.registerButton} onPress={handleRegister} disabled={isLoading}>
-              {isLoading ? <ActivityIndicator color="#FFF" /> : <Text style={styles.registerButtonText}>สมัครสมาชิก</Text>}
-            </TouchableOpacity>
+              <TouchableOpacity style={styles.registerButton} onPress={handleRegister} disabled={isLoading}>
+                {isLoading ? <ActivityIndicator color="#FFF" /> : <Text style={styles.registerButtonText}>สมัครสมาชิก</Text>}
+              </TouchableOpacity>
+            </>
           )}
 
         </View>
