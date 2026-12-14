@@ -19,6 +19,55 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
+const PREFIX_OPTIONS = [
+  { label: 'นาย', value: 'mr' },
+  { label: 'นางสาว', value: 'ms' },
+  { label: 'นาง', value: 'mrs' },
+];
+
+const CustomDropdown = ({ options, selectedValue, onSelect, placeholder }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const handleSelect = (value) => {
+    onSelect(value);
+    setIsOpen(false);
+  };
+
+  return (
+    <View style={styles.dropdownContainer}>
+      <TouchableOpacity
+        style={styles.dropdown}
+        onPress={() => setIsOpen(!isOpen)}
+        activeOpacity={0.8}
+      >
+        <Text style={[styles.dropdownText, !selectedValue && { color: '#A0A0A0' }]}>
+          {selectedValue ? options.find((o) => o.value === selectedValue)?.label : placeholder}
+        </Text>
+        <Ionicons
+          name={isOpen ? 'chevron-up' : 'chevron-down'}
+          size={20}
+          color="#666"
+        />
+      </TouchableOpacity>
+
+      {isOpen && (
+        <View style={styles.dropdownList}>
+          <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled">
+            {options.map((item) => (
+              <TouchableOpacity
+                key={item.value}
+                style={styles.dropdownItem}
+                onPress={() => handleSelect(item.value)}
+              >
+                <Text style={styles.dropdownItemText}>{item.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+    </View>
+  );
+};
+
 const InputField = ({ label, placeholder, isRequired, keyboardType, secureTextEntry, value, onChangeText }) => (
   <View style={styles.inputContainer}>
     <View style={styles.labelContainer}>
@@ -43,11 +92,13 @@ export default function RegisterOutsider({ navigation }) {
   const [idCardImage, setIdCardImage] = useState(null); 
   
   // 🌟 กำหนดค่าเริ่มต้นตามข้อมูลที่ระบุ
+  const [prefix, setPrefix] = useState('ms');
   const [citizenId, setCitizenId] = useState('1100401141591');
   const [name, setName] = useState('ยลดา พลนน');
   const [phone, setPhone] = useState('0994150630');
   const [email, setEmail] = useState('yphlnn255@gmail.com');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   
   const [isLoading, setIsLoading] = useState(false);
 
@@ -126,8 +177,18 @@ export default function RegisterOutsider({ navigation }) {
   };
 
   const handleRegister = async () => {
-    if (!citizenId || !name || !phone || !email || !password || !idCardImage) {
-      showPopup('error', 'กรุณากรอกข้อมูลส่วนตัวและถ่ายภาพบัตรให้ครบถ้วน');
+    if (!prefix || !citizenId || !name || !phone || !email || !password || !confirmPassword || !idCardImage) {
+      showPopup('error', 'กรุณากรอกข้อมูลส่วนตัว รหัสผ่าน และถ่ายภาพบัตรให้ครบถ้วน');
+      return;
+    }
+
+    if (password.length < 6) {
+      showPopup('error', 'กรุณาตั้งรหัสผ่านอย่างน้อย 6 ตัวอักษร');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      showPopup('error', 'รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน');
       return;
     }
 
@@ -141,6 +202,7 @@ export default function RegisterOutsider({ navigation }) {
       profile_image: profileImage, 
       idCardImage: idCardImage, 
       id_card_image: idCardImage,
+      prefix: prefix,
       citizenId: cleanCitizenId,
       citizen_id: cleanCitizenId,
       name: name,
@@ -244,10 +306,44 @@ export default function RegisterOutsider({ navigation }) {
             </View>
           </View>
 
+          <View style={[styles.inputContainer, { zIndex: 200 }]}>
+            <View style={styles.labelContainer}>
+              <Text style={styles.labelText}>คำนำหน้า</Text>
+              <Text style={styles.requiredAsterisk}> *</Text>
+            </View>
+            <CustomDropdown
+              options={PREFIX_OPTIONS}
+              selectedValue={prefix}
+              onSelect={setPrefix}
+              placeholder="เลือกคำนำหน้า"
+            />
+          </View>
+
           <InputField label="ชื่อ-นามสกุล" placeholder="เช่น นายสมชาย ใจดี" isRequired value={name} onChangeText={setName} />
           <InputField label="เบอร์โทรศัพท์" placeholder="08X-XXX-XXXX" isRequired keyboardType="phone-pad" value={phone} onChangeText={setPhone} />
           <InputField label="Email" placeholder="example@gmail.com" isRequired keyboardType="email-address" value={email} onChangeText={setEmail} />
-          <InputField label="ตั้งรหัสผ่านสำหรับเข้าสู่ระบบ" placeholder="อย่างน้อย 6 ตัวอักษร" isRequired secureTextEntry value={password} onChangeText={setPassword} />
+          <InputField
+            label="ตั้งรหัสผ่านสำหรับเข้าสู่ระบบ"
+            placeholder="อย่างน้อย 6 ตัวอักษร"
+            isRequired
+            secureTextEntry
+            value={password}
+            onChangeText={(val) => {
+              setPassword(val);
+              if (!val) setConfirmPassword('');
+            }}
+          />
+
+          {password.trim().length > 0 && (
+            <InputField
+              label="ยืนยันรหัสผ่าน"
+              placeholder="กรอกรหัสผ่านอีกครั้ง"
+              isRequired
+              secureTextEntry
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+            />
+          )}
 
           <TouchableOpacity style={styles.registerButton} onPress={handleRegister} disabled={isLoading}>
             {isLoading ? <ActivityIndicator color="#FFF" /> : <Text style={styles.registerButtonText}>สมัครสมาชิก</Text>}
@@ -361,6 +457,13 @@ const styles = StyleSheet.create({
   labelText: { fontSize: 16, fontWeight: '500', color: '#333' },
   requiredAsterisk: { color: 'red' },
   input: { height: 50, borderWidth: 1, borderColor: '#E0E0E0', borderRadius: 10, paddingHorizontal: 15, backgroundColor: '#F9F9F9', fontSize: 16, color: '#333' },
+
+  dropdownContainer: { position: 'relative' },
+  dropdown: { flexDirection: 'row', height: 50, borderWidth: 1, borderColor: '#E0E0E0', borderRadius: 10, paddingHorizontal: 15, backgroundColor: '#F9F9F9', alignItems: 'center', justifyContent: 'space-between' },
+  dropdownText: { fontSize: 16, color: '#333' },
+  dropdownList: { position: 'absolute', top: 55, left: 0, right: 0, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E0E0E0', borderRadius: 10, maxHeight: 160, elevation: 5, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4 },
+  dropdownItem: { padding: 15, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
+  dropdownItemText: { fontSize: 16, color: '#333' },
   
   registerButton: { width: '100%', height: 55, backgroundColor: '#00A87E', borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 10, marginBottom: 30 },
   registerButtonText: { fontSize: 18, fontWeight: 'bold', color: 'white' },
