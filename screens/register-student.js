@@ -554,49 +554,31 @@ export default function RegisterStudent({ navigation }) {
             </View>
           </View>
 
-          {/* 🌟 ฝั่งอาจารย์: กรอกรหัสผ่าน + ยืนยันรหัสผ่าน ก่อนค่อยขึ้นรหัสยืนยัน (OTP) */}
+          {/* 🌟 ฝั่งอาจารย์: ใส่รหัสผ่านก่อน -> เมื่อใส่รหัสผ่านแล้วจึงขึ้น "ยืนยันรหัสผ่าน" */}
           {isLecturer && verificationStep === 0 && (
             <>
-              <View style={styles.groupedDropdownContainer}>
-                <View style={styles.labelRow}>
-                  <View style={styles.dropdownColumn}>
-                    <View style={styles.labelContainer}>
-                      <Text style={styles.labelText}>รหัสผ่าน</Text>
-                      <Text style={styles.requiredAsterisk}> *</Text>
-                    </View>
-                  </View>
-                  <View style={styles.dropdownColumn}>
-                    <View style={styles.labelContainer}>
-                      <Text style={styles.labelText}>ยืนยันรหัสผ่าน</Text>
-                      <Text style={styles.requiredAsterisk}> *</Text>
-                    </View>
-                  </View>
-                </View>
-                <View style={styles.dropdownRow}>
-                  <View style={styles.dropdownColumn}>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="รหัสผ่าน"
-                      placeholderTextColor="#A0A0A0"
-                      secureTextEntry
-                      value={password}
-                      onChangeText={setPassword}
-                      autoCapitalize="none"
-                    />
-                  </View>
-                  <View style={styles.dropdownColumn}>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="ยืนยันรหัสผ่าน"
-                      placeholderTextColor="#A0A0A0"
-                      secureTextEntry
-                      value={confirmPassword}
-                      onChangeText={setConfirmPassword}
-                      autoCapitalize="none"
-                    />
-                  </View>
-                </View>
-              </View>
+              <InputField
+                label="รหัสผ่าน"
+                placeholder="รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)"
+                isRequired
+                secureTextEntry
+                value={password}
+                onChangeText={(val) => {
+                  setPassword(val);
+                  if (!val) setConfirmPassword('');
+                }}
+              />
+
+              {password.trim().length > 0 && (
+                <InputField
+                  label="ยืนยันรหัสผ่าน"
+                  placeholder="ยืนยันรหัสผ่าน"
+                  isRequired
+                  secureTextEntry
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                />
+              )}
 
               <TouchableOpacity style={styles.registerButton} onPress={requestOtp} disabled={isLoading}>
                 {isLoading ? (
