@@ -15,6 +15,32 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker'; 
 
+const MEMBER_TYPE_OPTIONS = [
+  { label: 'นักศึกษา', value: 'student' },
+  { label: 'อาจารย์', value: 'lecturer' },
+];
+
+const PREFIX_OPTIONS = {
+  student: [
+    { label: 'นาย', value: 'mr' },
+    { label: 'นางสาว', value: 'ms' },
+    { label: 'นาง', value: 'mrs' },
+  ],
+  lecturer: [
+    { label: 'อาจารย์', value: 'aj' },
+    { label: 'ผศ.', value: 'asst_prof' },
+    { label: 'รศ.', value: 'assoc_prof' },
+    { label: 'ศ.', value: 'prof' },
+    { label: 'ดร.', value: 'dr' },
+    { label: 'ผศ. ดร.', value: 'asst_prof_dr' },
+    { label: 'รศ. ดร.', value: 'assoc_prof_dr' },
+    { label: 'ศ. ดร.', value: 'prof_dr' },
+    { label: 'นาย', value: 'mr' },
+    { label: 'นางสาว', value: 'ms' },
+    { label: 'นาง', value: 'mrs' },
+  ],
+};
+
 const FACULTY_OPTIONS = [
   { label: 'คณะศิลปศาสตร์', value: 'arts' },
   { label: 'คณะวิทยาศาสตร์และเทคโนโลยี', value: 'science' },
@@ -137,8 +163,12 @@ const CustomDropdown = ({ options, selectedValue, onSelect, placeholder, disable
 
 export default function RegisterStudent({ navigation }) {
   const [profileImage, setProfileImage] = useState(null); 
+
+  // 🌟 ประเภทสมาชิกและคำนำหน้า
+  const [memberType, setMemberType] = useState('student'); // 'student' | 'lecturer'
+  const [prefix, setPrefix] = useState('ms');
   
-  // 🌟 กำหนดค่าเริ่มต้นสำหรับข้อมูลนักศึกษา
+  // 🌟 กำหนดค่าเริ่มต้นสำหรับข้อมูลนักศึกษา / อาจารย์
   const [studentId, setStudentId] = useState('655021000089');
   const [name, setName] = useState('นันท์นภัส');
   const [selectedFaculty, setSelectedFaculty] = useState('science');
@@ -158,6 +188,20 @@ export default function RegisterStudent({ navigation }) {
 
   // 🌟 ใช้ URL ของ Render
   const API_URL = 'https://rmutk-sport.onrender.com';
+
+  const handleMemberTypeChange = (val) => {
+    setMemberType(val);
+    setPrefix(null);
+    setVerificationStep(0);
+    setOtpCode('');
+    if (val === 'lecturer') {
+      setStudentId('');
+      setEmail('');
+    } else {
+      setStudentId('655021000089');
+      setEmail('655021000089@mail.rmutk.ac.th');
+    }
+  };
 
   const handleFacultyChange = (val) => {
     setSelectedFaculty(val);
@@ -199,14 +243,16 @@ export default function RegisterStudent({ navigation }) {
     }
 
     if (!studentId) {
-      showPopup('error', 'กรุณากรอกรหัสนักศึกษาก่อนขอรหัส OTP');
+      showPopup('error', memberType === 'student' ? 'กรุณากรอกรหัสนักศึกษาก่อนขอรหัส OTP' : 'กรุณากรอกรหัสประจำตัวอาจารย์ / บุคลากรก่อนขอรหัส OTP');
       return;
     }
 
-    const emailPrefix = cleanEmail.split('@')[0];
-    if (emailPrefix !== studentId) {
-      showPopup('error', 'อีเมลต้องตรงกับรหัสนักศึกษาของคุณ');
-      return;
+    if (memberType === 'student') {
+      const emailPrefix = cleanEmail.split('@')[0];
+      if (emailPrefix !== studentId) {
+        showPopup('error', 'อีเมลต้องตรงกับรหัสนักศึกษาของคุณ');
+        return;
+      }
     }
 
     setIsLoading(true);
@@ -215,10 +261,15 @@ export default function RegisterStudent({ navigation }) {
     const timeoutId = setTimeout(() => controller.abort(), 15000);
 
     try {
+      const payload =
+        memberType === 'student'
+          ? { email: cleanEmail, type: 'student', studentId: studentId }
+          : { email: cleanEmail, type: 'lecturer', lecturerId: studentId };
+
       const response = await fetch(`${API_URL}/api/request-otp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: cleanEmail, type: 'student', studentId: studentId }),
+        body: JSON.stringify(payload),
         signal: controller.signal
       });
       
@@ -271,29 +322,48 @@ export default function RegisterStudent({ navigation }) {
   };
 
   const handleRegister = async () => {
-    if (!studentId || !name || !selectedFaculty || !selectedMajor || !phone || !password) {
+    if (!memberType || !prefix || !studentId || !name || !selectedFaculty || !selectedMajor || !phone || !password) {
       showPopup('error', 'กรุณากรอกข้อมูลและตั้งรหัสผ่านให้ครบถ้วน');
       return;
     }
 
     setIsLoading(true);
-    const studentData = {
-      profileImage: profileImage, 
-      studentId: studentId,
-      name: name,
-      faculty: selectedFaculty,
-      major: selectedMajor,
-      phone: phone,
-      email: email.trim(),
-      password: password,
-      otp: otpCode 
-    };
+    const registerData =
+      memberType === 'student'
+        ? {
+            profileImage: profileImage,
+            memberType: memberType,
+            prefix: prefix,
+            studentId: studentId,
+            name: name,
+            faculty: selectedFaculty,
+            major: selectedMajor,
+            phone: phone,
+            email: email.trim(),
+            password: password,
+            otp: otpCode
+          }
+        : {
+            profileImage: profileImage,
+            memberType: memberType,
+            prefix: prefix,
+            lecturerId: studentId,
+            name: name,
+            faculty: selectedFaculty,
+            major: selectedMajor,
+            phone: phone,
+            email: email.trim(),
+            password: password,
+            otp: otpCode
+          };
+
+    const endpoint = memberType === 'student' ? '/api/register/student' : '/api/register/lecturer';
 
     try {
-      const response = await fetch(`${API_URL}/api/register/student`, {
+      const response = await fetch(`${API_URL}${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(studentData),
+        body: JSON.stringify(registerData),
       });
 
       const result = await response.json();
@@ -321,7 +391,9 @@ export default function RegisterStudent({ navigation }) {
         <View style={styles.formContainer}>
           
           <View style={styles.header}>
-            <Text style={styles.headerTitle}>สมัครสมาชิก - นักศึกษา</Text>
+            <Text style={styles.headerTitle}>
+              {memberType === 'student' ? 'สมัครสมาชิก - นักศึกษา' : 'สมัครสมาชิก - อาจารย์'}
+            </Text>
             <Text style={styles.headerSubtitle}>กรอกข้อมูลให้ครบถ้วนเพื่อสมัครใช้งานระบบ</Text>
           </View>
 
@@ -338,7 +410,41 @@ export default function RegisterStudent({ navigation }) {
             </TouchableOpacity>
           </View>
 
-          <InputField label="รหัสนักศึกษา" placeholder="เช่น 6550210000" isRequired keyboardType="numeric" value={studentId} onChangeText={setStudentId} />
+          <View style={[styles.inputContainer, { zIndex: 300 }]}>
+            <View style={styles.labelContainer}>
+              <Text style={styles.labelText}>ประเภทสมาชิก</Text>
+              <Text style={styles.requiredAsterisk}> *</Text>
+            </View>
+            <CustomDropdown
+              options={MEMBER_TYPE_OPTIONS}
+              selectedValue={memberType}
+              onSelect={handleMemberTypeChange}
+              placeholder="เลือกประเภทสมาชิก"
+            />
+          </View>
+
+          <InputField
+            label={memberType === 'student' ? 'รหัสนักศึกษา' : 'รหัสประจำตัวอาจารย์ / บุคลากร'}
+            placeholder={memberType === 'student' ? 'เช่น 6550210000' : 'กรอกรหัสประจำตัวอาจารย์ / บุคลากร'}
+            isRequired
+            keyboardType="numeric"
+            value={studentId}
+            onChangeText={setStudentId}
+          />
+
+          <View style={[styles.inputContainer, { zIndex: 250 }]}>
+            <View style={styles.labelContainer}>
+              <Text style={styles.labelText}>คำนำหน้า</Text>
+              <Text style={styles.requiredAsterisk}> *</Text>
+            </View>
+            <CustomDropdown
+              options={PREFIX_OPTIONS[memberType] || []}
+              selectedValue={prefix}
+              onSelect={setPrefix}
+              placeholder="เลือกคำนำหน้า"
+            />
+          </View>
+
           <InputField label="ชื่อ-นามสกุล" placeholder="กรอกชื่อ-นามสกุล" isRequired value={name} onChangeText={setName} />
 
           <View style={[styles.groupedDropdownContainer, { zIndex: 100 }]}>
@@ -361,7 +467,7 @@ export default function RegisterStudent({ navigation }) {
             <View style={styles.rowInputGroup}>
               <TextInput
                 style={[styles.input, { flex: 1, backgroundColor: verificationStep > 0 ? '#F3F4F6' : '#F9F9F9' }]}
-                placeholder="655xxxxxx@mail.rmutk.ac.th"
+                placeholder={memberType === 'student' ? '655xxxxxx@mail.rmutk.ac.th' : 'xxxxxx@mail.rmutk.ac.th'}
                 placeholderTextColor="#A0A0A0"
                 keyboardType="email-address"
                 autoCapitalize="none"
