@@ -37,6 +37,19 @@ const initDB = async () => {
   try {
     await pool.query(`ALTER TABLE transactions ADD COLUMN IF NOT EXISTS last_notified_date TIMESTAMPTZ;`);
     await pool.query(`ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS max_borrow_days INT DEFAULT 7;`);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS teachers (
+        id SERIAL PRIMARY KEY,
+        account_id INT REFERENCES accounts(id) ON DELETE CASCADE,
+        teacher_id VARCHAR(50),
+        full_name VARCHAR(200) NOT NULL,
+        faculty VARCHAR(150),
+        department VARCHAR(150),
+        phone VARCHAR(20),
+        profile_image TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
     console.log('✅ Database schema verified.');
   } catch (err) {
     console.error('DB Init Error:', err.message);
@@ -389,6 +402,77 @@ app.post('/api/register/student', async (req, res) => {
   } catch (error) {
     console.error('Register Student Error:', error.message);
     res.status(500).json({ message: 'อีเมล/รหัส นศ. นี้ถูกใช้ไปแล้ว หรือไม่สามารถบันทึกได้' });
+  }
+});
+
+app.post('/api/register/lecturer', async (req, res) => {
+  const {
+    lecturerId,
+    teacher_id,
+    name,
+    full_name,
+    faculty,
+    major,
+    department,
+    phone,
+    profileImage,
+    profile_image,
+  } = req.body;
+  const email = (req.body.email || '').trim().toLowerCase();
+  const cleanTeacherId = String(teacher_id || lecturerId || '').trim();
+  const cleanFullName = String(full_name || name || '').trim();
+  const cleanDepartment = department || major || null;
+  const cleanAvatar = profile_image || profileImage || null;
+
+  if (!email || !cleanTeacherId || !cleanFullName) {
+    return res.status(400).json({ message: 'กรุณากรอกอีเมล รหัสประจำตัว และชื่อ-นามสกุลให้ครบถ้วน' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const tempHash = await bcrypt.hash(`${cleanTeacherId}_${Date.now()}`, 10);
+
+    const accRes = await client.query(
+      `INSERT INTO accounts (account_type, email, password_hash, is_verified, can_borrow)
+       VALUES ('teacher', $1, $2, TRUE, TRUE)
+       RETURNING id, email, account_type`,
+      [email, tempHash]
+    );
+    const account = accRes.rows[0];
+
+    const teacherRes = await client.query(
+      `INSERT INTO teachers (account_id, teacher_id, full_name, faculty, department, phone, profile_image)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING *`,
+      [account.id, cleanTeacherId, cleanFullName, faculty || null, cleanDepartment, phone || null, cleanAvatar]
+    );
+
+    await client.query('COMMIT');
+    const profile = teacherRes.rows[0];
+
+    res.status(201).json({
+      message: 'สมัครสมาชิกอาจารย์สำเร็จเรียบร้อย',
+      role: 'teacher',
+      userData: {
+        accountId: account.id,
+        email: account.email,
+        role: 'teacher',
+        teacher_id: profile.teacher_id,
+        full_name: profile.full_name,
+        faculty: profile.faculty,
+        department: profile.department,
+        major: profile.department,
+        phone: profile.phone,
+        profile_image: profile.profile_image,
+      },
+    });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Register Lecturer Error:', error.message);
+    res.status(500).json({ message: 'อีเมลหรือรหัสประจำตัวอาจารย์นี้ถูกใช้ไปแล้ว หรือไม่สามารถบันทึกได้' });
+  } finally {
+    client.release();
   }
 });
 
@@ -1246,7 +1330,7 @@ app.put('/api/admin/users/:id/permissions', async (req, res) => {
     can_borrow: 'can_borrow',
     can_manage_inventory: 'can_manage_inventory',
     can_manage_fitness: 'can_manage_fitness',
-    can_access_fitness: 'can_manage_fitness', // รองรับชื่อเก่าจากฝั่ง Frontend
+    can_access_fitness: 'can_manage_fitness',
     can_manage_users: 'can_manage_users',
   };
   const dbField = allowedFields[field];
