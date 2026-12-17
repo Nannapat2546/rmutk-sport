@@ -36,8 +36,9 @@ const initDB = async () => {
     await pool.query(`ALTER TABLE transactions ADD COLUMN IF NOT EXISTS last_notified_date TIMESTAMP;`);
     await pool.query(`UPDATE transactions SET original_qty = qty WHERE original_qty = 0 OR original_qty IS NULL;`);
     
-    await pool.query(`CREATE TABLE IF NOT EXISTS staffs (id SERIAL PRIMARY KEY, account_id INT REFERENCES accounts(id) ON DELETE CASCADE, full_name VARCHAR(100) NOT NULL, department VARCHAR(100), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
-    await pool.query(`CREATE TABLE IF NOT EXISTS admins (id SERIAL PRIMARY KEY, account_id INT REFERENCES accounts(id) ON DELETE CASCADE, full_name VARCHAR(100) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS staff (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), account_id UUID REFERENCES accounts(id) ON DELETE CASCADE, full_name VARCHAR(200) NOT NULL, created_at TIMESTAMPTZ DEFAULT now());`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS teachers (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), account_id UUID REFERENCES accounts(id) ON DELETE CASCADE, teacher_id VARCHAR(20) UNIQUE, full_name VARCHAR(200) NOT NULL, faculty VARCHAR(100), department VARCHAR(100), phone VARCHAR(10), profile_image TEXT, created_at TIMESTAMPTZ DEFAULT now());`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS admins (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), account_id UUID REFERENCES accounts(id) ON DELETE CASCADE, full_name VARCHAR(200) NOT NULL, created_at TIMESTAMPTZ DEFAULT now());`);
     console.log('✅ Database schema verified.');
   } catch (err) {
     console.error('DB Init Error:', err.message);
@@ -186,6 +187,70 @@ app.post('/api/register/student', async (req, res) => {
   } catch (error) { res.status(500).json({ message: 'อีเมล/รหัส นศ. นี้ถูกใช้ไปแล้ว หรือไม่สามารถบันทึกได้' }); }
 });
 
+app.post('/api/register/lecturer', async (req, res) => {
+  const {
+    lecturerId,
+    teacher_id,
+    name,
+    full_name,
+    faculty,
+    major,
+    department,
+    phone,
+    email,
+    profileImage,
+    profile_image
+  } = req.body;
+
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanTeacherId = (teacher_id || lecturerId || '').trim();
+  const cleanFullName = (full_name || name || '').trim();
+  const cleanDepartment = department || major || null;
+  const cleanAvatar = profile_image || profileImage || null;
+
+  if (!cleanEmail || !cleanTeacherId || !cleanFullName) {
+    return res.status(400).json({ message: 'กรุณากรอกอีเมล รหัสประจำตัว และชื่อ-นามสกุลให้ครบถ้วน' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const tempPasswordHash = await bcrypt.hash(`${cleanTeacherId}_${Date.now()}`, 10);
+    const accRes = await client.query(
+      `INSERT INTO accounts (account_type, email, password_hash, is_verified, can_borrow) VALUES ('teacher', $1, $2, TRUE, TRUE) RETURNING id, email, account_type`,
+      [cleanEmail, tempPasswordHash]
+    );
+    const account = accRes.rows[0];
+    const teacherRes = await client.query(
+      `INSERT INTO teachers (account_id, teacher_id, full_name, faculty, department, phone, profile_image) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [account.id, cleanTeacherId, cleanFullName, faculty || null, cleanDepartment, phone || null, cleanAvatar]
+    );
+    await client.query('COMMIT');
+    const teacherProfile = teacherRes.rows[0];
+    res.status(201).json({
+      message: 'สมัครสมาชิกอาจารย์สำเร็จเรียบร้อย',
+      role: 'teacher',
+      userData: {
+        accountId: account.id,
+        email: account.email,
+        role: 'teacher',
+        teacher_id: teacherProfile.teacher_id,
+        full_name: teacherProfile.full_name,
+        faculty: teacherProfile.faculty,
+        department: teacherProfile.department,
+        major: teacherProfile.department,
+        phone: teacherProfile.phone,
+        profile_image: teacherProfile.profile_image
+      }
+    });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ message: 'อีเมลหรือรหัสประจำตัวอาจารย์นี้ถูกใช้ไปแล้ว หรือไม่สามารถบันทึกได้' });
+  } finally {
+    client.release();
+  }
+});
+
 app.post('/api/register/outsider', async (req, res) => {  
   const { citizenId, name, phone, email, password, idCardImage, profileImage } = req.body;
   try {
@@ -245,17 +310,17 @@ app.post('/api/login', async (req, res) => {
   } catch (error) { res.status(500).json({ message: 'เซิร์ฟเวอร์มีปัญหา ไม่สามารถเข้าสู่ระบบได้' }); }
 });
 
-// 🌟 สปีด Login เจ้าหน้าที่: ใช้ LEFT JOIN ดึงข้อมูลครบใน Query เดียว
+// 🌟 สปีด Login เจ้าหน้าที่: แก้ตารางเป็น staff ให้ตรงกับ DB
 app.post('/api/login-staff', async (req, res) => {
   const email = (req.body.email || '').trim().toLowerCase();
-  const { password } = req.body;
+  const password = String(req.body.password || '');
   try {
     const query = `
       SELECT 
         a.id, a.email, a.account_type, a.password_hash, a.is_active, a.can_manage_inventory,
-        st.full_name, st.department
+        st.full_name
       FROM accounts a
-      LEFT JOIN staffs st ON a.id = st.account_id
+      LEFT JOIN staff st ON a.id = st.account_id
       WHERE LOWER(a.email) = $1 AND a.account_type = 'staff'
       LIMIT 1
     `;
@@ -263,9 +328,15 @@ app.post('/api/login-staff', async (req, res) => {
     if (accountResult.rows.length === 0) return res.status(401).json({ message: 'อีเมลเจ้าหน้าที่ไม่ถูกต้อง หรือไม่มีสิทธิ์เข้าถึง' });
 
     const account = accountResult.rows[0];
-    if (!account.is_active) return res.status(403).json({ message: 'บัญชีเจ้าหน้าที่นี้ถูกระงับการใช้งาน' });
+    if (account.is_active === false) return res.status(403).json({ message: 'บัญชีเจ้าหน้าที่นี้ถูกระงับการใช้งาน' });
 
-    let isPasswordMatch = account.password_hash.startsWith('$') ? await bcrypt.compare(password, account.password_hash) : (password === account.password_hash);
+    const storedHash = String(account.password_hash || '');
+    let isPasswordMatch = false;
+    if (storedHash.startsWith('$2a$') || storedHash.startsWith('$2b$') || storedHash.startsWith('$2y$')) {
+      isPasswordMatch = await bcrypt.compare(password, storedHash);
+    } else {
+      isPasswordMatch = password === storedHash;
+    }
     if (!isPasswordMatch) return res.status(401).json({ message: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' });
 
     res.status(200).json({ 
@@ -276,17 +347,20 @@ app.post('/api/login-staff', async (req, res) => {
         email: account.email, 
         canManageInventory: account.can_manage_inventory, 
         full_name: account.full_name || '', 
-        department: account.department || '' 
+        department: '' 
       } 
     });
-  } catch (error) { res.status(500).json({ message: 'เซิร์ฟเวอร์มีปัญหา ไม่สามารถเข้าสู่ระบบได้' }); }
+  } catch (error) {
+    console.error('Login Staff Error:', error);
+    res.status(500).json({ message: 'เซิร์ฟเวอร์มีปัญหา ไม่สามารถเข้าสู่ระบบได้' });
+  }
 });
 
-// 🌟 สปีด Login แอดมิน: ใช้ LEFT JOIN ดึงข้อมูลครบใน Query เดียว
+// 🌟 สปีด Login แอดมิน: ตรวจรหัสผ่านและบัญชีในตาราง accounts + admins
 app.post('/api/login-admin', async (req, res) => {
-  const { email, password } = req.body;
+  const email = (req.body.email || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
   try {
-    const cleanEmail = (email || '').trim().toLowerCase();
     const query = `
       SELECT 
         a.id, a.email, a.account_type, a.password_hash, a.is_active,
@@ -296,19 +370,28 @@ app.post('/api/login-admin', async (req, res) => {
       WHERE LOWER(a.email) = $1 AND a.account_type = 'admin'
       LIMIT 1
     `;
-    const accountResult = await pool.query(query, [cleanEmail]);
+    const accountResult = await pool.query(query, [email]);
     if (accountResult.rows.length === 0) return res.status(401).json({ message: 'อีเมลผู้ดูแลระบบไม่ถูกต้อง หรือไม่มีสิทธิ์เข้าถึง' });
 
     const account = accountResult.rows[0];
-    if (!account.is_active) return res.status(403).json({ message: 'บัญชีผู้ดูแลระบบนี้ถูกระงับการใช้งาน' });
+    if (account.is_active === false) return res.status(403).json({ message: 'บัญชีผู้ดูแลระบบนี้ถูกระงับการใช้งาน' });
 
-    let isPasswordMatch = account.password_hash.startsWith('$') ? await bcrypt.compare(password, account.password_hash) : (password === account.password_hash);
+    const storedHash = String(account.password_hash || '');
+    let isPasswordMatch = false;
+    if (storedHash.startsWith('$2a$') || storedHash.startsWith('$2b$') || storedHash.startsWith('$2y$')) {
+      isPasswordMatch = await bcrypt.compare(password, storedHash);
+    } else {
+      isPasswordMatch = password === storedHash;
+    }
     if (!isPasswordMatch) return res.status(401).json({ message: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' });
 
     let adminName = account.full_name || 'Super Admin';
 
     res.status(200).json({ message: 'เข้าสู่ระบบผู้ดูแลระบบสำเร็จ', role: account.account_type, user: { accountId: account.id, email: account.email, name: adminName } });
-  } catch (error) { res.status(500).json({ message: 'เซิร์ฟเวอร์มีปัญหา ไม่สามารถเข้าสู่ระบบได้' }); }
+  } catch (error) {
+    console.error('Login Admin Error:', error);
+    res.status(500).json({ message: 'เซิร์ฟเวอร์มีปัญหา ไม่สามารถเข้าสู่ระบบได้' });
+  }
 });
 
 app.get('/api/users/scan/:code', async (req, res) => {
@@ -556,7 +639,7 @@ app.get('/api/admin/dashboard-stats', async (req, res) => {
 
 app.get('/api/admin/users', async (req, res) => {
   try {
-    const query = `SELECT a.id, a.email, a.account_type, a.is_active, a.can_borrow, a.can_manage_inventory, a.can_manage_users, a.can_access_fitness, COALESCE(s.full_name, e.full_name, st.full_name, ad.full_name) as full_name, TO_CHAR(a.created_at, 'YYYY-MM-DD') as register_date FROM accounts a LEFT JOIN students s ON a.id = s.account_id LEFT JOIN externals e ON a.id = e.account_id LEFT JOIN staffs st ON a.id = st.account_id LEFT JOIN admins ad ON a.id = ad.account_id ORDER BY a.created_at DESC`;
+    const query = `SELECT a.id, a.email, a.account_type, a.is_active, a.can_borrow, a.can_manage_inventory, a.can_manage_users, a.can_access_fitness, COALESCE(s.full_name, e.full_name, st.full_name, ad.full_name) as full_name, TO_CHAR(a.created_at, 'YYYY-MM-DD') as register_date FROM accounts a LEFT JOIN students s ON a.id = s.account_id LEFT JOIN externals e ON a.id = e.account_id LEFT JOIN staff st ON a.id = st.account_id LEFT JOIN admins ad ON a.id = ad.account_id ORDER BY a.created_at DESC`;
     const result = await pool.query(query);
     res.status(200).json(result.rows);
   } catch (error) { res.status(500).json({ message: 'ดึงข้อมูลไม่สำเร็จ' }); }
@@ -573,7 +656,7 @@ app.put('/api/admin/users/:id/permissions', async (req, res) => {
 
 app.get('/api/admin/users/:id/detail', async (req, res) => {
   try {
-    const query = `SELECT a.id, a.account_type, s.student_id, s.full_name as student_name, s.faculty, s.major, s.phone as student_phone, s.profile_image as student_img, e.citizen_id, e.full_name as external_name, e.phone as external_phone, e.id_card_image, e.profile_image as external_img, st.full_name as staff_name, st.department, ad.full_name as admin_name FROM accounts a LEFT JOIN students s ON a.id = s.account_id LEFT JOIN externals e ON a.id = e.account_id LEFT JOIN staffs st ON a.id = st.account_id LEFT JOIN admins ad ON a.id = ad.account_id WHERE a.id = $1`;
+    const query = `SELECT a.id, a.account_type, s.student_id, s.full_name as student_name, s.faculty, s.major, s.phone as student_phone, s.profile_image as student_img, e.citizen_id, e.full_name as external_name, e.phone as external_phone, e.id_card_image, e.profile_image as external_img, st.full_name as staff_name, ad.full_name as admin_name FROM accounts a LEFT JOIN students s ON a.id = s.account_id LEFT JOIN externals e ON a.id = e.account_id LEFT JOIN staff st ON a.id = st.account_id LEFT JOIN admins ad ON a.id = ad.account_id WHERE a.id = $1`;
     const result = await pool.query(query, [req.params.id]);
     const u = result.rows[0];
     res.status(200).json({ phone: u.student_phone || u.external_phone || '-', student_id: u.student_id || '', faculty: u.faculty || '', major: u.major || '', citizen_id: u.citizen_id || '', profile_image: u.student_img || u.external_img || '', id_card_image: u.id_card_image || '' });
@@ -630,7 +713,7 @@ app.post('/api/admin/create-staff', async (req, res) => {
   const { name, email, password, role } = req.body;
   try {
     const passwordHash = await bcrypt.hash(password, 10);
-    await pool.query(`WITH new_account AS (INSERT INTO accounts (account_type, email, password_hash) VALUES ($1, $2, $3) RETURNING id) INSERT INTO staffs (account_id, full_name, department) SELECT id, $4, 'เจ้าหน้าที่ทั่วไป' FROM new_account RETURNING *;`, [role || 'staff', email, passwordHash, name]);
+    await pool.query(`WITH new_account AS (INSERT INTO accounts (account_type, email, password_hash) VALUES ($1, $2, $3) RETURNING id) INSERT INTO staff (account_id, full_name) SELECT id, $4 FROM new_account RETURNING *;`, [role || 'staff', email, passwordHash, name]);
     res.status(201).json({ message: 'สร้างบัญชีเจ้าหน้าที่เรียบร้อยแล้ว' });
   } catch (error) { res.status(500).json({ message: 'อีเมลนี้ถูกใช้งานไปแล้ว หรือเกิดข้อผิดพลาด' }); }
 });
@@ -701,3 +784,6 @@ app.use((req, res) => {
 // 🌟 เปิดรับ Port บน Render
 const PORT = process.env.PORT || 10000;
 app.listen(PORT, '0.0.0.0', () => console.log(`✅ Backend รันที่พอร์ต ${PORT} บน 0.0.0.0`));
+```[cite: 8]
+
+ถ้ากดล็อกอินเจ้าหน้าที่หรือแอดมินแล้วยังเข้าไม่ได้ ให้ดูข้อความแจ้งเตือนบนหน้าแอปหรือ log บน Render ว่าติด `401` หรือ `500` แล้วส่งข้อความนั้นมาให้ดูต่อได้ครับ[cite: 8]
