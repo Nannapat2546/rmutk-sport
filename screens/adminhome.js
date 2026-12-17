@@ -40,124 +40,6 @@ const monthOptions = [
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://rmutk-sport.onrender.com';
 
-// 🌟 ฟังก์ชันจำลองข้อมูลที่ปรับขนาดให้พอดี สมจริง (วันละ 5-10 คน) และแต่ละเดือนไม่ซ้ำกัน
-const getMockData = (mode, month) => {
-  if (mode === 'daily') {
-    return {
-      fitnessUsers: 10,
-      revenue: 160,
-      cash: 50,
-      qr: 110,
-      borrowed: 6,
-      notReturned: 1,
-      overdue: 0,
-      chartBar: [
-        { label: '07:00', value: 1 },
-        { label: '09:00', value: 1 },
-        { label: '11:00', value: 1 },
-        { label: '13:00', value: 1 },
-        { label: '15:00', value: 2 },
-        { label: '17:00', value: 3 },
-        { label: '19:00', value: 1 },
-        { label: '21:00', value: 0 }
-      ],
-      peakUsage: { label: '17:00', value: 3 },
-      popularEquipment: [
-        { label: 'ฟุตบอล', value: 4 },
-        { label: 'บาสเกตบอล', value: 3 },
-        { label: 'ไม้แบดมินตัน', value: 2 },
-        { label: 'วอลเลย์บอล', value: 1 },
-        { label: 'ลูกปิงปอง', value: 1 }
-      ]
-    };
-  }
-
-  if (mode === 'monthly') {
-    if (month === 'all') {
-      const yearlyMonthlyData = [
-        { label: 'ม.ค.', value: 145 },
-        { label: 'ก.พ.', value: 130 },
-        { label: 'มี.ค.', value: 165 },
-        { label: 'เม.ย.', value: 85 },
-        { label: 'พ.ค.', value: 210 },
-        { label: 'มิ.ย.', value: 185 },
-        { label: 'ก.ค.', value: 160 },
-        { label: 'ส.ค.', value: 195 },
-        { label: 'ก.ย.', value: 175 },
-        { label: 'ต.ค.', value: 120 },
-        { label: 'พ.ย.', value: 150 },
-        { label: 'ธ.ค.', value: 110 }
-      ];
-
-      const totalUsers = yearlyMonthlyData.reduce((acc, item) => acc + item.value, 0);
-      const totalRev = 22900;
-      const cashRev = 6900;
-      const qrRev = 16000;
-
-      return {
-        fitnessUsers: totalUsers,
-        revenue: totalRev,
-        cash: cashRev,
-        qr: qrRev,
-        borrowed: 185,
-        notReturned: 3,
-        overdue: 1,
-        chartBar: yearlyMonthlyData,
-        peakUsage: { label: 'พฤษภาคม', value: 210 },
-        popularEquipment: [
-          { label: 'ฟุตบอล', value: 65 },
-          { label: 'บาสเกตบอล', value: 48 },
-          { label: 'ไม้แบดมินตัน', value: 35 },
-          { label: 'วอลเลย์บอล', value: 22 },
-          { label: 'ลูกปิงปอง', value: 15 }
-        ]
-      };
-    } else {
-      const mInt = parseInt(month) || 1;
-      const daysInMonths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-      const totalDays = daysInMonths[mInt - 1] || 30;
-
-      let currentMonthUsers = 0;
-      const daysData = Array.from({ length: totalDays }, (_, i) => {
-        const dayNum = i + 1;
-        const pseudoVal = Math.floor(Math.abs(Math.sin(i * 1.5 + mInt * 2.3)) * 6) + 3;
-        currentMonthUsers += pseudoVal;
-        return { label: `${dayNum}`, value: pseudoVal };
-      });
-
-      let maxDay = daysData[0];
-      daysData.forEach(d => {
-        if (d.value > maxDay.value) maxDay = d;
-      });
-
-      const studentCount = Math.round(currentMonthUsers * 0.65);
-      const externalCount = currentMonthUsers - studentCount;
-      const mRevenue = (studentCount * 5) + (externalCount * 30);
-      const mCash = Math.round(mRevenue * 0.3);
-      const mQr = mRevenue - mCash;
-
-      return {
-        fitnessUsers: currentMonthUsers,
-        revenue: mRevenue,
-        cash: mCash,
-        qr: mQr,
-        borrowed: Math.round(currentMonthUsers * 0.25),
-        notReturned: Math.floor(mInt % 3),
-        overdue: Math.floor(mInt % 2),
-        chartBar: daysData,
-        peakUsage: { label: `วันที่ ${maxDay.label}`, value: maxDay.value },
-        popularEquipment: [
-          { label: 'ฟุตบอล', value: Math.round(currentMonthUsers * 0.12) },
-          { label: 'บาสเกตบอล', value: Math.round(currentMonthUsers * 0.08) },
-          { label: 'ไม้แบดมินตัน', value: Math.round(currentMonthUsers * 0.05) },
-          { label: 'วอลเลย์บอล', value: Math.round(currentMonthUsers * 0.03) },
-          { label: 'ลูกปิงปอง', value: Math.round(currentMonthUsers * 0.02) }
-        ]
-      };
-    }
-  }
-};
-
 export default function AdminDashboard({ navigation, route }) {
   const { width: windowWidth } = useWindowDimensions();
   const isMobile = windowWidth < 768;
@@ -229,35 +111,44 @@ export default function AdminDashboard({ navigation, route }) {
   };
 
   const fetchDashboardData = async () => {
+    const emptyStats = {
+      fitnessUsers: 0,
+      revenue: 0,
+      cash: 0,
+      qr: 0,
+      borrowed: 0,
+      notReturned: 0,
+      overdue: 0,
+      chartBar: [],
+      peakUsage: { label: '-', value: 0 },
+      popularEquipment: []
+    };
+
     try {
       const response = await fetch(`${API_URL}/api/admin/dashboard-stats?mode=${viewMode}&month=${selectedMonth}`, {
         headers: { 'ngrok-skip-browser-warning': 'true' }
       });
 
-      let realData = null;
       if (response.ok) {
-        realData = await response.json();
+        const realData = await response.json();
+        setStats({
+          fitnessUsers: realData?.fitnessUsers || 0,
+          revenue: realData?.revenue || 0,
+          cash: realData?.cash || 0,
+          qr: realData?.qr || 0,
+          borrowed: realData?.borrowed || 0,
+          notReturned: realData?.notReturned || 0,
+          overdue: realData?.overdue || 0,
+          chartBar: Array.isArray(realData?.chartBar) ? realData.chartBar : [],
+          peakUsage: realData?.peakUsage || { label: '-', value: 0 },
+          popularEquipment: Array.isArray(realData?.popularEquipment) ? realData.popularEquipment : [],
+        });
+      } else {
+        setStats(emptyStats);
       }
-
-      const mock = getMockData(viewMode, selectedMonth);
-
-      const mergedStats = {
-        fitnessUsers: (realData && realData.fitnessUsers > 0) ? realData.fitnessUsers : mock.fitnessUsers,
-        revenue: (realData && realData.revenue > 0) ? realData.revenue : mock.revenue,
-        cash: (realData && realData.cash > 0) ? realData.cash : mock.cash,
-        qr: (realData && realData.qr > 0) ? realData.qr : mock.qr,
-        borrowed: (realData && realData.borrowed > 0) ? realData.borrowed : mock.borrowed,
-        notReturned: (realData && realData.notReturned > 0) ? realData.notReturned : mock.notReturned,
-        overdue: (realData && realData.overdue > 0) ? realData.overdue : mock.overdue,
-        chartBar: (realData && realData.chartBar && realData.chartBar.some(b => b.value > 0)) ? realData.chartBar : mock.chartBar,
-        peakUsage: (realData && realData.peakUsage && realData.peakUsage.value > 0) ? realData.peakUsage : mock.peakUsage,
-        popularEquipment: (realData && realData.popularEquipment && realData.popularEquipment.length > 0) ? realData.popularEquipment : mock.popularEquipment,
-      };
-
-      setStats(mergedStats);
     } catch (error) {
-      console.log('ใช้ Mock Data เนื่องจากเชื่อมต่อเซิร์ฟเวอร์ไม่ได้:', error.message);
-      setStats(getMockData(viewMode, selectedMonth));
+      console.log('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อดึงข้อมูลแดชบอร์ด:', error.message);
+      setStats(emptyStats);
     }
   };
 
