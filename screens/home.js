@@ -35,6 +35,8 @@ export default function Dashboard({ route, navigation }) {
 
   const { userData, role } = route.params || {};
   const currentRole = role || (userData?.citizen_id ? 'external' : (userData?.teacher_id ? 'teacher' : 'student'));
+  const isExternal = currentRole === 'external';
+  const isTeacher = currentRole === 'teacher';
   
   const userName = userData?.full_name || 'ผู้ใช้งาน'; 
   const userEmail = userData?.email || '-';
@@ -49,29 +51,26 @@ export default function Dashboard({ route, navigation }) {
     ? (mappedMajor ? `${mappedFaculty} / ${mappedMajor}` : mappedFaculty)
     : (mappedMajor || '-');
 
-  const roleText =
-    currentRole === 'external'
-      ? 'บุคคลภายนอก'
-      : currentRole === 'teacher'
-      ? 'อาจารย์'
-      : 'นักศึกษา';
+  const roleText = isExternal
+    ? 'บุคคลภายนอก'
+    : isTeacher
+    ? 'อาจารย์'
+    : 'นักศึกษา';
 
-  const badgeStyle =
-    currentRole === 'external'
-      ? { backgroundColor: '#FEF3C7' }
-      : currentRole === 'teacher'
-      ? { backgroundColor: '#E0F2FE' }
-      : { backgroundColor: '#E6F5EF' };
+  const badgeStyle = isExternal
+    ? { backgroundColor: '#FEF3C7' }
+    : isTeacher
+    ? { backgroundColor: '#E0F2FE' }
+    : { backgroundColor: '#E6F5EF' };
 
-  const badgeTextStyle =
-    currentRole === 'external'
-      ? { color: '#D97706' }
-      : currentRole === 'teacher'
-      ? { color: '#0284C7' }
-      : { color: '#00A87E' };
+  const badgeTextStyle = isExternal
+    ? { color: '#D97706' }
+    : isTeacher
+    ? { color: '#0284C7' }
+    : { color: '#00A87E' };
 
   useEffect(() => {
-    if (currentRole !== 'external') {
+    if (!isExternal) {
       fetchEquipmentData();
     } else {
       setIsLoading(false);
@@ -80,7 +79,7 @@ export default function Dashboard({ route, navigation }) {
     if (targetAccountId) {
       fetchNotifications();
     }
-  }, [currentRole, targetAccountId]);
+  }, [isExternal, targetAccountId]);
 
   const fetchEquipmentData = async () => {
     setIsLoading(true);
@@ -131,7 +130,7 @@ export default function Dashboard({ route, navigation }) {
         });
       }
 
-      if (currentRole !== 'external') {
+      if (!isExternal) {
         const eqRes = await fetch(`${API_URL}/api/history/${targetAccountId}`);
         if (eqRes.ok) {
           const eqData = await eqRes.json();
@@ -272,7 +271,7 @@ export default function Dashboard({ route, navigation }) {
       <View style={styles.menuGroup}>
         <View style={styles.menuHeaderRow}>
           <Text style={styles.menuTitleText} numberOfLines={1}>
-            {currentRole === 'external' ? 'ระบบเข้าใช้ฟิตเนส' : 'ระบบยืม-คืน อุปกรณ์กีฬาและการเข้าใช้ฟิตเนส'}
+            {isExternal ? 'ระบบเข้าใช้ฟิตเนส' : 'ระบบยืม-คืน อุปกรณ์กีฬาและการเข้าใช้ฟิตเนส'}
           </Text>
           
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 15 }}>
@@ -336,8 +335,8 @@ export default function Dashboard({ route, navigation }) {
           </View>
           
           <View style={styles.infoCard}>
-            <Text style={styles.infoLabel}>{currentRole === 'external' ? 'เบอร์โทรศัพท์' : 'คณะ/สาขา'}</Text>
-            <Text style={styles.infoValue}>{currentRole === 'external' ? (userData?.phone || '-') : userFaculty}</Text>
+            <Text style={styles.infoLabel}>{isExternal ? 'เบอร์โทรศัพท์' : (isTeacher ? 'คณะ/สังกัด' : 'คณะ/สาขา')}</Text>
+            <Text style={styles.infoValue}>{isExternal ? (userData?.phone || '-') : userFaculty}</Text>
           </View>
         </View>
 
@@ -345,7 +344,7 @@ export default function Dashboard({ route, navigation }) {
         <View style={styles.sectionContainer}>
           <Text style={styles.sectionTitle}>QR Code ของฉัน</Text>
           <Text style={styles.sectionSubtitle}>
-            {currentRole === 'external' ? 'ใช้สำหรับสแกนเข้าใช้บริการฟิตเนส' : 'ใช้สำหรับสแกนยืม-คืนอุปกรณ์ และเข้าใช้ฟิตเนส'}
+            {isExternal ? 'ใช้สำหรับสแกนเข้าใช้บริการฟิตเนส' : 'ใช้สำหรับสแกนยืม-คืนอุปกรณ์ และเข้าใช้ฟิตเนส'}
           </Text>
           <View style={styles.qrCard}>
             {userId !== '-' ? (
@@ -358,7 +357,7 @@ export default function Dashboard({ route, navigation }) {
         </View>
 
         {/* ================= 3. ส่วนรายการอุปกรณ์ ================= */}
-        {currentRole !== 'external' && (
+        {!isExternal && (
           <View style={styles.sectionContainer}>
             
             <View style={styles.eqHeaderRow}>
