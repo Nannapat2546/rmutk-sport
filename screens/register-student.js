@@ -337,8 +337,8 @@ export default function RegisterStudent({ navigation }) {
     const cleanEmail = email.trim();
 
     if (isLecturer) {
-      if (!memberType || !prefix || !studentId || !name || !selectedFaculty || !selectedMajor || !phone || !cleanEmail) {
-        showPopup('error', 'กรุณากรอกข้อมูลให้ครบถ้วน');
+      if (!memberType || !prefix || !studentId || !name || !selectedFaculty || !selectedMajor || !phone || !cleanEmail || !password || !confirmPassword) {
+        showPopup('error', 'กรุณากรอกข้อมูลและยืนยันรหัสผ่านให้ครบถ้วน');
         return;
       }
     } else {
@@ -346,16 +346,16 @@ export default function RegisterStudent({ navigation }) {
         showPopup('error', 'กรุณากรอกข้อมูลและยืนยันรหัสผ่านให้ครบถ้วน');
         return;
       }
+    }
 
-      if (password.length < 6) {
-        showPopup('error', 'กรุณาตั้งรหัสผ่านอย่างน้อย 6 ตัวอักษร');
-        return;
-      }
+    if (password.length < 6) {
+      showPopup('error', 'กรุณาตั้งรหัสผ่านอย่างน้อย 6 ตัวอักษร');
+      return;
+    }
 
-      if (password !== confirmPassword) {
-        showPopup('error', 'รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน');
-        return;
-      }
+    if (password !== confirmPassword) {
+      showPopup('error', 'รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน');
+      return;
     }
 
     setIsLoading(true);
@@ -374,6 +374,7 @@ export default function RegisterStudent({ navigation }) {
           department: selectedMajor,
           phone: phone,
           email: cleanEmail,
+          password: password,
         }
       : {
           profileImage: profileImage,
@@ -554,11 +555,36 @@ export default function RegisterStudent({ navigation }) {
             </View>
           </View>
 
-          {/* ฝั่งอาจารย์: กดสมัครสมาชิกได้เลยโดยไม่ต้องใส่รหัสผ่านหรือ OTP */}
+          {/* ฝั่งอาจารย์: ตั้งรหัสผ่านและยืนยันรหัสผ่านสำหรับเข้าสู่ระบบ */}
           {isLecturer && (
-            <TouchableOpacity style={styles.registerButton} onPress={handleRegister} disabled={isLoading}>
-              {isLoading ? <ActivityIndicator color="#FFF" /> : <Text style={styles.registerButtonText}>สมัครสมาชิก</Text>}
-            </TouchableOpacity>
+            <>
+              <InputField
+                label="ตั้งรหัสผ่านสำหรับเข้าสู่ระบบ"
+                placeholder="อย่างน้อย 6 ตัวอักษร"
+                isRequired
+                secureTextEntry
+                value={password}
+                onChangeText={(val) => {
+                  setPassword(val);
+                  if (!val) setConfirmPassword('');
+                }}
+              />
+
+              {password.trim().length > 0 && (
+                <InputField
+                  label="ยืนยันรหัสผ่าน"
+                  placeholder="ยืนยันรหัสผ่าน"
+                  isRequired
+                  secureTextEntry
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                />
+              )}
+
+              <TouchableOpacity style={styles.registerButton} onPress={handleRegister} disabled={isLoading}>
+                {isLoading ? <ActivityIndicator color="#FFF" /> : <Text style={styles.registerButtonText}>สมัครสมาชิก</Text>}
+              </TouchableOpacity>
+            </>
           )}
 
           {/* ฝั่งนักศึกษา: ช่องกรอกรหัสยืนยัน (OTP 6 หลัก) */}
