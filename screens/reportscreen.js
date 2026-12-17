@@ -241,7 +241,7 @@ export default function ReportScreen({ navigation }) {
             </View>
 
             {/* Bar Chart Section */}
-            /*<View style={styles.cardContainer}>
+            <View style={styles.cardContainer}>
               <View style={styles.chartHeaderBlock}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.chartTitle}>จำนวนผู้เข้าใช้ฟิตเนส</Text>
