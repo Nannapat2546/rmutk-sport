@@ -415,6 +415,7 @@ app.post('/api/register/lecturer', async (req, res) => {
     major,
     department,
     phone,
+    password,
     profileImage,
     profile_image,
   } = req.body;
@@ -424,20 +425,23 @@ app.post('/api/register/lecturer', async (req, res) => {
   const cleanDepartment = department || major || null;
   const cleanAvatar = profile_image || profileImage || null;
 
-  if (!email || !cleanTeacherId || !cleanFullName) {
-    return res.status(400).json({ message: 'กรุณากรอกอีเมล รหัสประจำตัว และชื่อ-นามสกุลให้ครบถ้วน' });
+  if (!email || !cleanTeacherId || !cleanFullName || !password) {
+    return res.status(400).json({ message: 'กรุณากรอกข้อมูลและรหัสผ่านให้ครบถ้วน' });
+  }
+  if (String(password).length < 6) {
+    return res.status(400).json({ message: 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร' });
   }
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const tempHash = await bcrypt.hash(`${cleanTeacherId}_${Date.now()}`, 10);
+    const passwordHash = await bcrypt.hash(String(password), 10);
 
     const accRes = await client.query(
       `INSERT INTO accounts (account_type, email, password_hash, is_verified, can_borrow)
        VALUES ('teacher', $1, $2, TRUE, TRUE)
        RETURNING id, email, account_type`,
-      [email, tempHash]
+      [email, passwordHash]
     );
     const account = accRes.rows[0];
 
