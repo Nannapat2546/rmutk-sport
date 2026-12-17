@@ -38,6 +38,7 @@ const initDB = async () => {
     
     await pool.query(`CREATE TABLE IF NOT EXISTS staffs (id SERIAL PRIMARY KEY, account_id INT REFERENCES accounts(id) ON DELETE CASCADE, full_name VARCHAR(100) NOT NULL, department VARCHAR(100), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
     await pool.query(`CREATE TABLE IF NOT EXISTS admins (id SERIAL PRIMARY KEY, account_id INT REFERENCES accounts(id) ON DELETE CASCADE, full_name VARCHAR(100) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS teachers (id SERIAL PRIMARY KEY, account_id INT REFERENCES accounts(id) ON DELETE CASCADE, teacher_id VARCHAR(50), full_name VARCHAR(200) NOT NULL, faculty VARCHAR(150), department VARCHAR(150), phone VARCHAR(20), profile_image TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
     console.log('✅ Database schema verified.');
   } catch (err) {
     console.error('DB Init Error:', err.message);
@@ -222,23 +223,8 @@ app.post('/api/register/lecturer', async (req, res) => {
     );
     const account = accRes.rows[0];
 
-    await client.query(
-      `CREATE TABLE IF NOT EXISTS teachers (
-        id SERIAL PRIMARY KEY,
-        account_id INT REFERENCES accounts(id) ON DELETE CASCADE,
-        teacher_id VARCHAR(50),
-        full_name VARCHAR(200) NOT NULL,
-        faculty VARCHAR(150),
-        department VARCHAR(150),
-        phone VARCHAR(20),
-        profile_image TEXT,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      )`
-    );
-
     const teacherRes = await client.query(
-      `INSERT INTO teachers (account_id, teacher_id, full_name, faculty, department, phone, profile_image)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      `INSERT INTO teachers (account_id, teacher_id, full_name, faculty, department, phone, profile_image) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
       [account.id, cleanTeacherId, cleanFullName, faculty || null, cleanDepartment, phone || null, cleanAvatar]
     );
 
@@ -797,11 +783,7 @@ app.use((req, res) => {
 // 🌟 เปิดรับ Port บน Render
 const PORT = process.env.PORT || 10000;
 app.listen(PORT, '0.0.0.0', () => console.log(`✅ Backend รันที่พอร์ต ${PORT} บน 0.0.0.0`));
-```[cite: 8]
+```[cite: 5]
 
-### สรุปสิ่งที่ปรับให้ในไฟล์นี้
-* คงโครงสร้างและเส้นทาง API เดิมทั้งหมดจาก `server.js` ของคุณ[cite: 8]
-* เพิ่ม `/api/register/lecturer` สำหรับสมัครสมาชิกอาจารย์โดยไม่ต้องใช้ OTP และไม่ต้องตั้งรหัสผ่าน
-* ตรวจความถูกต้องของ `/api/login-staff` และ `/api/login-admin` ให้ตรวจสอบ `account_type`, `is_active` และรหัสผ่าน (`bcrypt` หรือ plain text) ได้ครบถ้วนพร้อม log รายละเอียดหากเกิดข้อผิดพลาด[cite: 8]
-
-เมื่ออัปเดตขึ้น Render แล้ว ลองล็อกอินเจ้าหน้าที่หรือแอดมินอีกครั้งได้เลยครับ หากติดข้อความแจ้งเตือนหรือ error log ตรงไหน แจ้งเพิ่มได้ทันทีครับ[cite: 8, 10]
+### หากยังล็อกอินเจ้าหน้าที่หรือแอดมินไม่ได้หลัง Deploy ผ่านแล้ว
+ลองดูว่าหน้าแอปขึ้นข้อความว่าอะไร (เช่น `401` อีเมลหรือรหัสผ่านไม่ถูกต้อง หรือ `403` บัญชีถูกระงับ) แล้วส่งข้อความแจ้งเตือนหรือ Log ตอนกดล็อกอินมาให้ดูได้ครับ[cite: 5]
